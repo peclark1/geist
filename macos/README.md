@@ -61,6 +61,23 @@ output to check that it fails without replacing the PDF; try a nonexistent
 input and confirm it exits nonzero without producing an output file.
 Open the app normally to confirm that interactive printing still works.
 
+The packet fixture also exercises a known wide preformatted example (the
+"Audio filtering and high-speed packet" box). After exporting it, run:
+
+```sh
+swift macos/check_packet_pdf.swift /tmp/geist-packet.pdf
+```
+
+The check should report both portrait and landscape pages and find that
+example on a landscape page. In Preview, inspect the entire box including
+its right border and final words; a PDF text check alone cannot verify
+visual clipping. Compare the new page count and blank-page frequency with
+the earlier 335-page portrait-only export, and check the printed contents
+page numbers against the actual numbered pages. The print job now measures
+the content extent before pagination, so unused viewport space should not
+produce additional pages. It fails instead of knowingly capturing an
+unsettled or excessively wide layout.
+
 This is a single-book proof of concept, not a batch manager. It uses the
 local ad-hoc, unsandboxed development build; the App Store sandbox would
 require a separate user-granted output access design.

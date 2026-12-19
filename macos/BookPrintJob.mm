@@ -7,6 +7,8 @@
 #import <PDFKit/PDFKit.h>
 #import <WebKit/WebKit.h>
 
+#include <cmath>
+
 namespace {
 NSString *const GBPrintErrorDomain = @"gent.cyber.geist-viewer.print";
 
@@ -145,8 +147,7 @@ void addPageNumber(PDFPage *page, NSUInteger number) {
   [page addAnnotation:label];
 }
 
-PDFDocument *paginatePDF(NSData *data, NSDictionary<NSString *, NSArray<NSNumber *> *> *breaks,
-                          NSSize paper) {
+PDFDocument *paginatePDF(NSData *data, NSDictionary *layout, NSSize paper) {
   if (!data.length || paper.width < 300 || paper.height < 300) return nil;
   CGDataProviderRef provider = CGDataProviderCreateWithCFData((__bridge CFDataRef)data);
   CGPDFDocumentRef source = CGPDFDocumentCreateWithProvider(provider);
@@ -160,6 +161,18 @@ PDFDocument *paginatePDF(NSData *data, NSDictionary<NSString *, NSArray<NSNumber
     CGPDFDocumentRelease(source);
     return nil;
   }
+  // WebKit captures at least the viewport, even for a short topic. Only
+  // paginate through the measured content, not the unused viewport tail.
+  CGFloat contentHeight = [layout[@"height"] doubleValue];
+  CGFloat contentWidth = [layout[@"width"] doubleValue];
+  CGFloat capturedHeight = 0;
+  for (size_t i = 1; i <= CGPDFDocumentGetNumberOfPages(source); ++i)
+    capturedHeight += CGPDFPageGetBoxRect(CGPDFDocumentGetPage(source, i), kCGPDFMediaBox).size.height;
+  if (firstBox.size.width + 2 < contentWidth || capturedHeight + 2 < contentHeight) {
+    CGPDFDocumentRelease(source);
+    return nil;
+  }
+  contentHeight = MIN(contentHeight, capturedHeight);
   NSSize pageSize = firstBox.size.width > paper.width - 126
       ? NSMakeSize(paper.height, paper.width) : paper;
   CGFloat scale = MIN(1.0, (pageSize.width - 128) / firstBox.size.width);
@@ -173,17 +186,19 @@ PDFDocument *paginatePDF(NSData *data, NSDictionary<NSString *, NSArray<NSNumber
        ++sourceIndex) {
     CGPDFPageRef sourcePage = CGPDFDocumentGetPage(source, sourceIndex);
     CGRect sourceBox = CGPDFPageGetBoxRect(sourcePage, kCGPDFMediaBox);
+    CGFloat height = MIN(sourceBox.size.height, contentHeight - offset);
+    if (height <= 0) break;
     CGFloat start = 0;
-    while (start < sourceBox.size.height - 1) {
-      CGFloat end = MIN(start + available, sourceBox.size.height);
-      if (end < sourceBox.size.height) {
+    while (start < height) {
+      CGFloat end = MIN(start + available, height);
+      if (end < height) {
         CGFloat best = 0;
-        for (NSNumber *candidate in breaks[@"blocks"]) {
+        for (NSNumber *candidate in layout[@"blocks"]) {
           CGFloat position = candidate.doubleValue - offset;
           if (position > start + available * .8 && position < end - 8)
             best = MAX(best, position);
         }
-        if (!best) for (NSNumber *candidate in breaks[@"lines"]) {
+        if (!best) for (NSNumber *candidate in layout[@"lines"]) {
           CGFloat position = candidate.doubleValue - offset;
           if (position > start + available * .6 && position < end - 8)
             best = MAX(best, position);
@@ -261,6 +276,8 @@ PDFDocument *paginatePDF(NSData *data, NSDictionary<NSString *, NSArray<NSNumber
   if (_index == _topics.count) { [self assemble]; return; }
   NSDictionary *row = _topics[_index];
   if (isTopic(row, @"CONTENTS")) { ++_index; [self loadNext]; return; }
+  // A wide topic must not force the next (ordinary prose) topic to landscape.
+  [_web setFrameSize:NSMakeSize(MAX(320, _printInfo.paperSize.width - 128), 700)];
   [_web loadRequest:[NSURLRequest requestWithURL:[_source topicURL:row[@"id"]]]];
 }
 
@@ -268,12 +285,38 @@ PDFDocument *paginatePDF(NSData *data, NSDictionary<NSString *, NSArray<NSNumber
   (void)webView; (void)navigation;
   if (!_completion || _cancelled) return;
   // Allow WebKit's resource loads and layout to settle before pagination.
-  [_web evaluateJavaScript:@"document.fonts.ready.then(() => Promise.all(Array.from(document.images).map(i => i.decode().catch(() => {}))))"
+  [_web callAsyncJavaScript:@"await document.fonts.ready; "
+       "await Promise.all(Array.from(document.images).map(i => i.decode().catch(() => {}))); return true;"
+      arguments:@{} inFrame:nil inContentWorld:WKContentWorld.pageWorld
       completionHandler:^(id value, NSError *error) {
-    (void)value; (void)error;
+    (void)value;
     if (!self->_completion || self->_cancelled) return;
-    [self->_web evaluateJavaScript:
+    if (error) { [self finish:nil error:error]; return; }
+    [self measureCurrentTopic:0];
+  }];
+}
+
+- (void)measureCurrentTopic:(NSUInteger)attempt {
+  // Disable horizontal scrolling only in the print WebView. Give drawn rows
+  // their natural width without wrapping or changing their column alignment.
+  [_web evaluateJavaScript:
         @"(() => { const root = document.querySelector('.geist-topic');"
+         "if (!root) throw new Error('Missing topic root');"
+         "if (!document.getElementById('geist-print-layout')) {"
+         "const style = document.createElement('style'); style.id = 'geist-print-layout';"
+         "style.textContent = '.geist-book{max-width:none;}' +"
+         "'.geist-preformatted,.geist-opaque{overflow:visible;width:max-content;"
+         "min-width:100%;box-sizing:border-box;}';"
+         "document.head.appendChild(style); }"
+         "const bounds = root.getBoundingClientRect();"
+         "const rightPadding = parseFloat(getComputedStyle(document.body).paddingRight) || 0;"
+         "const viewport = window.innerWidth;"
+         "const scrollbar = viewport - document.documentElement.clientWidth;"
+         "const width = Math.ceil(Math.max(viewport, scrollbar + document.documentElement.scrollWidth,"
+         "scrollbar + bounds.left + Math.max(bounds.width, root.scrollWidth) + rightPadding));"
+         "const height = Math.max(2, Math.ceil(bounds.top + scrollY +"
+         "Math.max(bounds.height, root.scrollHeight) + 1));"
+         "if (width > viewport + 1) return {width, viewport, height};"
          "const uniq = a => [...new Set(a)].sort((x,y) => x-y);"
          "const blocks = [...root.querySelectorAll('*')]"
          ".filter(e => /^(block|table|table-row|list-item|pre)$/.test(getComputedStyle(e).display))"
@@ -290,11 +333,37 @@ PDFDocument *paginatePDF(NSData *data, NSDictionary<NSString *, NSArray<NSNumber
          "const range = document.createRange(); range.setStart(node, i + 1);"
          "range.setEnd(node, i + 2); const rect = range.getBoundingClientRect();"
          "if (rect.height) lines.push(Math.round(rect.top + scrollY)); } } }"
-         "return {blocks:uniq(blocks), lines:uniq(lines)}; })()"
-        completionHandler:^(id positions, NSError *layoutError) {
-      if (layoutError) { [self finish:nil error:layoutError]; return; }
-      [self renderCurrentTopicAtBreaks:positions];
-    }];
+         "return {width, viewport, height, blocks:uniq(blocks), lines:uniq(lines)}; })()"
+      completionHandler:^(id positions, NSError *layoutError) {
+    if (!self->_completion || self->_cancelled) return;
+    if (layoutError) { [self finish:nil error:layoutError]; return; }
+    if (![positions isKindOfClass:NSDictionary.class]) {
+      [self finish:nil error:printError(@"Could not measure topic layout.")];
+      return;
+    }
+    NSDictionary *layout = positions;
+    CGFloat width = [layout[@"width"] doubleValue];
+    CGFloat viewport = [layout[@"viewport"] doubleValue];
+    CGFloat height = [layout[@"height"] doubleValue];
+    if (width < 1 || viewport < 1 || height < 1 || width > 8192) {
+      [self finish:nil error:printError(@"Unsupported topic dimensions; refusing to clip content.")];
+      return;
+    }
+    // The resize is delivered asynchronously to the WebKit process.
+    BOOL staleViewport = std::abs(viewport - self->_web.frame.size.width) > 1;
+    if (staleViewport || width > viewport + 1) {
+      if (attempt >= 8) {
+        [self finish:nil error:printError(@"Wide topic layout did not settle; refusing to clip content.")];
+        return;
+      }
+      [self->_web setFrameSize:NSMakeSize(staleViewport ? self->_web.frame.size.width : width, 700)];
+      dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 30 * NSEC_PER_MSEC),
+          dispatch_get_main_queue(), ^{
+        if (self->_completion && !self->_cancelled) [self measureCurrentTopic:attempt + 1];
+      });
+      return;
+    }
+    [self renderCurrentTopicAtBreaks:layout];
   }];
 }
 
@@ -310,12 +379,12 @@ PDFDocument *paginatePDF(NSData *data, NSDictionary<NSString *, NSArray<NSNumber
   [self finish:nil error:error];
 }
 
-- (void)renderCurrentTopicAtBreaks:(NSDictionary<NSString *, NSArray<NSNumber *> *> *)breaks {
+- (void)renderCurrentTopicAtBreaks:(NSDictionary *)layout {
   NSDictionary *row = _topics[_index];
   [_web createPDFWithConfiguration:[WKPDFConfiguration new]
       completionHandler:^(NSData *data, NSError *error) {
     if (!self->_completion || self->_cancelled) return;
-    PDFDocument *document = error ? nil : paginatePDF(data, breaks,
+    PDFDocument *document = error ? nil : paginatePDF(data, layout,
         self->_printInfo.paperSize);
     if (!document || !document.pageCount) {
       [self finish:nil error:error ?: printError([NSString stringWithFormat:
