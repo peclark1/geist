@@ -86,6 +86,12 @@ closing correctness gaps against real books.
 - Commit and push after each distinct workload, scoped to the files
   intentionally changed.
 - Keep scratch output out of the repository.
+- On the fork's `feature/macos-batch-pdf` branch, consult and maintain
+  [the BOO-to-PDF research and decision log](doc/boo-pdf-research.md)
+  before fidelity changes. Investigate the source and identify the earliest
+  loss of information before adding consumer-side pagination heuristics.
+  Record evidence, hypotheses, decisions and regression results as work
+  progresses; publish verified byte-level discoveries in the BOO spec.
 
 ## Build And Test
 

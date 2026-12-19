@@ -1,0 +1,233 @@
+# BOO-to-PDF fidelity research and decision log
+
+Started 2026-12-19 on the fork's `feature/macos-batch-pdf` branch.
+This is a living engineering record for the IBM manual conversion project,
+not a specification of the BOO format.
+
+## Goal and scope
+
+Produce faithful, readable, searchable PDFs of the local IBM manual
+collection for preservation and everyday reference, using Geist on an Intel
+MacBook Pro. Keep original BOO files untouched. The direct export is a
+one-time conversion utility, but any proven improvements to decoding and
+document semantics should be useful to other Geist consumers as well.
+
+Keep the feature branch independent of `main`; do not merge without explicit
+approval. Preserve normal reader behavior and existing export paths. Do not
+commit third-party BOO files, reference PDFs, screenshots, full traces or
+converted manuals. Only the existing redistributable `packet.boo` fixture
+may be used in repository tests requiring a real BOO file.
+
+## Decisions (2026-12-19)
+
+| ID | Decision | Rationale |
+| --- | --- | --- |
+| D01 | Reuse the native macOS reader's `GBBookPrintJob` and PDFKit for direct PDF export. | Small, practical proof of concept; avoid maintaining a second rendering engine. |
+| D02 | Preserve all indexed source topics, not just entries in the published TOC. | Nested topics can contain essential material. |
+| D03 | Keep source-defined text figures, frame rules, anchors and captions associated in semantic HTML. | A figure is a document structure, not just coincidentally adjacent rendered text. |
+| D04 | **Investigate the source before further pagination-specific corrections.** | PDF consumers must not reconstruct semantics that may already be encoded in BOO or discarded upstream. |
+| D05 | Treat original IBM hardcopy PDFs and BookManager display output as separate reference types. | They may derive from the same authoring source through different publication paths; printed page layout is not automatically present in BOO. |
+| D06 | Establish fidelity first, then choose reasonable print presentation. | Readability, intact content and source geometry outrank matching the original PDF page count exactly. |
+| D07 | Maintain this log as work progresses; promote only verified byte-level format findings to [the canonical BOO specification](boo-spec/boo-spec.adoc). | Keep evidence, decisions, hypotheses and outstanding questions distinct. |
+
+D04 supersedes the proposed next step of detecting individual terminal
+screens from horizontal border characters in the macOS PDF paginator. Do
+not implement that approach without reconsidering it after the source
+investigation. If source records have no explicit screen-level semantics,
+a presentation-only heuristic may be considered separately, with evidence
+of its limitations and approval before adoption.
+
+## Working baseline
+
+The feature branch already has a functioning single-book export, with
+selectable text, generated contents, coverage of unlisted topics, wide-page
+handling, and graphical figure protection.
+
+- Commit `2bf3df79eb2f5a707af6d4570b2b4cdc932538ed` includes all indexed
+  topics, including those omitted from the published TOC.
+- Commit `fb7b7a37f88085ee1c34a3438db003a57d8874b6` introduces the V5 text
+  figure grouping. It wraps the existing figure anchor, frame rules, body
+  and caption in native HTML. The underlying IR and Markdown fallback are
+  unchanged. The paginator protects page-sized text figures but allows
+  taller text figures to break rather than shrinking them to a single page.
+- V5 is the retained baseline, not a completed fidelity fix. Do not discard
+  the working export or introduce new PDF workarounds while investigating.
+
+### Prior test results
+
+Results reported by the Mac user unless explicitly marked as visual review.
+
+| Test | Result |
+| --- | --- |
+| packet V2 | 296 pages (125 portrait, 171 landscape); wide example found |
+| packet V3 | 298 pages (125 portrait, 173 landscape); audio-frequency graphic and caption together on PDF page 23 |
+| Ten local IBM BOO manuals | 10/10 exported successfully; no warnings reported |
+| GG24-3442-02 source catalog | 262 indexed topics, 194 TOC entries, 68 unlisted topics included |
+| GG24-3442-02 V4 | All three nested-topic checks passed |
+| GG24-3442-02 V5 | All three nested-topic checks passed |
+
+The V5 HTML renderer synthetic checks and portable pagination and topic
+coverage checks passed in the development environment. The native build and
+V5 PDF smoke check were run on the Intel Mac; a full CTest run was not
+verified in the development environment. Re-run the packet graphical
+regression on subsequent source/rendering changes.
+
+## Reproducible comparison: GG24-3442-02
+
+The private BOO and supplied IBM reference PDF, plus V4/V5 exports, were
+available for local visual inspection. The SHA-256 values identify the exact
+files reviewed; none of these files should be checked into Git.
+
+| Local filename | SHA-256 |
+| --- | --- |
+| `GG24-3442-02.boo` | `7996606d33afce00ee871d5b651e1cfaa8942a13839c4e8429b3ad1f54e37a1d` |
+| `GG24-3442-02.pdf` (reference) | `47d601acbb1d123bd893fe06ac1de1260b5381420fd4c7559c9e2bf84e2da93f` |
+| `geist-tcpip-v4.pdf` | `562b6597f813c25b08bb302cb7c59d1358d24396ae780a8e9e1e50421411a489` |
+| `geist-tcpip-v5.pdf` | `c8b766819db1b3fb97cf0da1c09783f20951bc3ec705d29cb7fe1f0679467e20` |
+
+### Observations from the actual PDFs
+
+All page numbers are one-based PDF page positions, not footer page numbers.
+Page counts and orientations were measured from the PDFs; selected pages
+were rasterized and visually inspected.
+
+| | IBM reference | V4 | V5 |
+| --- | ---: | ---: | ---: |
+| Pages | 324 | 826 | 849 |
+| Portrait | 324 | 250 | 250 |
+| Landscape | 0 | 576 | 599 |
+| Figure 80, first screen begins | 123 | 303 | 313 |
+| Figure 81, first screen begins | 125 | 310 | 320 |
+
+- Figure 80 (Default Keyboard Mapping, heading 4.3.2.1): the IBM reference
+  shows three screens together on PDF page 123 (printed page 99).
+  V5 spans PDF pages 313-316, with page breaks through individual screens;
+  the caption is on page 316. The first screen has the same visible
+  mid-screen break in V4 (page 303) and V5.
+- Figure 81 (Display VTxxx Keyboard Map, heading 4.3.3.1): the IBM reference
+  shows two screens on PDF page 125 (printed page 101). V5 spans pages
+  320-322, with the caption on page 322. Figure 82 (continuation) also spans
+  multiple pages in V5.
+- V5 preserves visible fixed-column alignment in these examples, but adds
+  23 pages overall compared with V4. A changed page count alone is neither
+  proof of improvement nor proof of missing content.
+- The PDFKit smoke check reported the following first text hits. These
+  locate regression strings, not necessarily their visibly painted
+  positions: clipped source PDF text can still be returned by extractors.
+  Visual comparison remains necessary.
+
+| PDFKit smoke check phrase | V4 | V5 |
+| --- | ---: | ---: |
+| Help for 3270 Keyboard Mapping | 303 | 313 |
+| Display VT Keyboard Map | 310 | 320 |
+| PAGESCROLL | 237 | 247 |
+
+### What source code and the existing specification establish
+
+- The published specification already identifies `SRFIG<id>` and
+  `SREFIG` as figure boundaries, `CZ OFF FIG` and other reflow controls,
+  display-line framing, `CFONT` column spans, and box-drawing glyphs.
+  See [markup](boo-spec/markup.adoc), [logical controls](boo-spec/logical-controls.adoc)
+  and [encoding](boo-spec/encoding.adoc). These are not new discoveries from
+  GG24-3442-02.
+- The source figure IR (`src/geist/detail/ir/figure_block_ir.hpp`) already
+  models source spans, preformatted lines, cells, optional frame rules and
+  captions.
+- `src/lowering/figure_document_lowering.cpp` lowers a verbatim figure to
+  separate anchor, optional frame rule, preformatted body, optional frame
+  rule and caption blocks. V5 restores their association in
+  `src/render/document_html_renderer.cpp` using the exact semantic origin
+  labels from this lowering; it does not recover internal screen structure.
+- `doc/html-styling.css` and `macos/BookPrintJob.mm` introduce web/print
+  presentation choices, including monospace metrics, spacing, width-based
+  orientation and page slicing. These must be distinguished from encoded
+  BOO geometry.
+
+This evidence does **not** establish that the BOO contains original
+hardcopy font sizes, page boundaries, keep-together directives or explicit
+terminal-screen divisions. The cause of the divergence from the printed
+reference remains open.
+
+## Research backlog (next work, in order)
+
+| ID | Question / investigation | Evidence required |
+| --- | --- | --- |
+| R01 | What exactly does Figure 80 encode? | Verified topic/figure IDs; physical byte offsets, logical records, segments, token ranges, decoded controls and source display-line geometry for all three screens and caption. |
+| R02 | Are the screens explicitly delimited, or only drawn in a single figure? | Compare source control sequences between and within screens, including blank lines, glyph junctions, nested regions and record boundaries. Include Figure 81/82 and contrasting examples. |
+| R03 | Are there source display dimensions, font metrics, hardcopy or keep-together attributes? | Record book/topic properties, relevant controls and their observed values; distinguish column/style codes from physical typography. |
+| R04 | Where is source information retained, transformed or lost? | Follow physical bytes through container records, layout/cells, figure source IR, DocumentIR, HTML and WebKit geometry. Record first divergent stage and demonstrate whether it is a defect or deliberate softcopy convention. |
+| R05 | How does an actual IBM BookManager reader display this book? | Obtain a working reader (or a reliable BookServer view of the same edition) and compare structural regions, rows, style and width. If unavailable, record the limitation rather than treating PDF as a softcopy oracle. |
+| R06 | Are the observed behaviors general? | Check other locally owned manuals, single and multi-screen figures, picture figures, rules, lists and ordinary preformatted examples. Record counterexamples. |
+| R07 | What changes are justified? | Review findings, identify the earliest failing stage, and choose narrowly scoped changes; write failing regression tests before fixing. If no source information exists, agree on a consumer-side presentation policy separately. |
+
+All R-items are open. In particular, do not infer a lost control merely
+from the fact that a hardcopy PDF groups screens differently.
+
+## Reproduction procedure
+
+On the Mac, keep the existing working CMake configuration and build the
+native reader and source investigation tools:
+
+```sh
+git checkout feature/macos-batch-pdf
+git pull --ff-only
+cmake --build build --target geist-boo-reader booinfo bootoc bootrace boorender -j 4
+```
+
+Use private local input and scratch output only. Candidate topic IDs from
+the rendered headings are 4.3.2.1 and 4.3.3.1; confirm IDs with the TOC or
+indexed-topic information before using them in trace commands.
+
+```sh
+book="/Volumes/Hobby/Computer Collection/IBM/AS400/POCManuals/GG24-3442-02.boo"
+work=$(mktemp -d /tmp/geist-source-research.XXXXXX)
+build/booinfo "$book" > "$work/book-info.txt"
+build/bootoc "$book" > "$work/toc.txt"
+# Replace with a confirmed topic ID if needed.
+topic=4.3.2.1
+build/bootrace "$book" "$topic" --all > "$work/figure80-source.txt"
+build/boorender "$book" "$topic" --trace > "$work/figure80-trace.tsv"
+build/boorender "$book" "$topic" --html > "$work/figure80.html"
+```
+
+The rendered-output trace is currently limited to TOC topics. If the target
+is unlisted or any tool declines it, record that limitation and use the
+indexed source/record diagnostic path rather than substituting a different
+topic silently. Keep the exact command, revision, input hash, and any
+warnings with local research results.
+
+Existing export tests (use unique filenames; the exporter never overwrites):
+
+```sh
+reader="build/macos/Geist BOO Reader.app/Contents/MacOS/Geist BOO Reader"
+"$reader" --export-pdf "$book" "$work/tcpip.pdf"
+swift macos/check_tcpip_pdf.swift "$work/tcpip.pdf"
+"$reader" --export-pdf tests/fixtures/packet.boo "$work/packet.pdf"
+swift macos/check_packet_pdf.swift "$work/packet.pdf"
+```
+
+## Process for each subsequent change
+
+1. Add a dated finding here with affected research ID, input identity,
+   exact source location, reproduction command, observations and confidence.
+   Explicitly identify which conclusions are inferred or still unresolved.
+2. Locate the earliest stage responsible; distinguish a parsing/semantic
+   defect from a missing format feature, CSS effect or output-only policy.
+3. If there is a verified format discovery, update the canonical spec with
+   minimal byte-level evidence (offsets, values, interpretation). Keep
+   implementation decisions and uncertain hypotheses in this log.
+4. Before a fix, create a synthetic test reproducing the source behavior
+   and show that it fails against the old code. Keep existing tests and
+   source provenance intact. Test unrelated figures, links, Markdown,
+   HTML, topic coverage and the native reader as applicable.
+5. Record the chosen change, rejected alternatives, test results, residual
+   limitations and commit ID. If a check cannot run, explicitly mark it
+   unverified. A PDF visual comparison is needed to claim a visual fix.
+6. Commit and push each distinct workload to the feature branch only.
+   Do not start collection-wide conversion until representative fidelity
+   checks and remaining limitations have been reviewed.
+
+## Change history
+
+- 2026-12-19: Initial record of the V4/V5 baseline and source-first decision.
+  Documentation only; no parser, renderer or PDF changes in this workload.

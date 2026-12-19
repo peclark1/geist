@@ -80,11 +80,18 @@ the content extent before pagination, so unused viewport space should not
 produce additional pages. It fails instead of knowingly capturing an
 unsettled or excessively wide layout.
 
-Figures and their captions are treated as protected page regions. If a
-figure crosses a planned page break, it moves to the next page. An oversized
-figure is scaled on its own page, without changing the scale of ordinary
-text pages. A source capture that already splits a figure across PDF pages
-fails rather than silently exporting a fragmented figure.
+Graphical figures and their captions, and text figures that fit at the
+normal width scale, are treated as protected page regions. If a protected
+figure crosses a planned page break, it moves to the next page or is fitted
+on the current page. Oversized graphical figures may be scaled, without
+changing the scale of ordinary text pages. Oversized text figures remain
+pageable rather than being excessively shrunk. A source capture that splits
+a protected figure across PDF pages fails rather than silently exporting a
+fragmented protected figure.
+
+For the fork's source-fidelity investigation, baseline measurements, agreed
+decisions, and research workflow, see the living
+[BOO-to-PDF research and decision log](../doc/boo-pdf-research.md).
 
 The framework-independent pagination regression test can be run with any
 C++17 compiler (including the macOS command-line tools):
