@@ -31,6 +31,40 @@ title. Wide fixed-layout topics use landscape pages to preserve their columns.
 The book is prepared before the system print dialog opens; large books may
 take time.
 
+## Experimental direct PDF export (local development build)
+
+The native reader also accepts an explicit terminal-only mode that prepares
+one book using the same `GBBookPrintJob` as File > Print Book, then writes the
+PDF with PDFKit instead of opening the print dialog. It does not open the
+normal reader window. Run the actual bundle executable in a logged-in macOS
+desktop session, rather than using `open` or running via SSH:
+
+```sh
+reader="build/macos/Geist BOO Reader.app/Contents/MacOS/Geist BOO Reader"
+"$reader" --export-pdf tests/fixtures/packet.boo /tmp/geist-packet.pdf
+open /tmp/geist-packet.pdf
+```
+
+The output directory must already exist. Existing output files are never
+overwritten. The initial paper size is US Letter, with landscape pages for
+wide topics as in the existing print job. The command returns 0 on success,
+1 on conversion or output errors, and 2 for incorrect arguments. A degraded
+book is reported as a warning; review the resulting PDF for missing material.
+The built-in print job supplies pagination, graphics supported by libgeist,
+and a contents list with page numbers. Direct export does not add PDF
+bookmarks or change the existing print job's hyperlink behavior.
+
+Smoke test: verify that Preview opens the output, the page count matches the
+terminal report, text can be selected, and the contents, illustrations and
+wide fixed-layout pages are readable. Run the command again with the same
+output to check that it fails without replacing the PDF; try a nonexistent
+input and confirm it exits nonzero without producing an output file.
+Open the app normally to confirm that interactive printing still works.
+
+This is a single-book proof of concept, not a batch manager. It uses the
+local ad-hoc, unsandboxed development build; the App Store sandbox would
+require a separate user-granted output access design.
+
 ## Universal build
 
 Configure the same `build/` directory with

@@ -3,6 +3,7 @@
 
 #import "ReaderWindow.h"
 #import "PreferencesWindow.h"
+#import "PdfExport.h"
 
 #include "geist/version.hpp"
 
@@ -168,6 +169,13 @@
 @end
 
 int main(int argc, const char *argv[]) {
+  if (argc > 1 && std::strcmp(argv[1], "--export-pdf") == 0) {
+    if (argc != 4) {
+      std::cerr << "usage: Geist BOO Reader --export-pdf <input.boo> <output.pdf>\n";
+      return 2;
+    }
+    return GBExportPDF(argv[2], argv[3]);
+  }
   for (int i = 1; i < argc; ++i) {
     if (std::strcmp(argv[i], "--version") != 0 && std::strcmp(argv[i], "-V") != 0) continue;
     std::cout << "geist-boo-reader/" << GEIST_READER_VERSION;
