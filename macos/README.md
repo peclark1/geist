@@ -69,7 +69,9 @@ swift macos/check_packet_pdf.swift /tmp/geist-packet.pdf
 ```
 
 The check should report both portrait and landscape pages and find that
-example on a landscape page. In Preview, inspect the entire box including
+example on a landscape page. It also rasterizes the page containing the
+VHF/UHF LMR audio frequency figure caption and checks for the figure's red,
+green and blue elements on that same page. In Preview, inspect the entire box including
 its right border and final words; a PDF text check alone cannot verify
 visual clipping. Compare the new page count and blank-page frequency with
 the earlier 335-page portrait-only export, and check the printed contents
@@ -77,6 +79,20 @@ page numbers against the actual numbered pages. The print job now measures
 the content extent before pagination, so unused viewport space should not
 produce additional pages. It fails instead of knowingly capturing an
 unsettled or excessively wide layout.
+
+Figures and their captions are treated as protected page regions. If a
+figure crosses a planned page break, it moves to the next page. An oversized
+figure is scaled on its own page, without changing the scale of ordinary
+text pages. A source capture that already splits a figure across PDF pages
+fails rather than silently exporting a fragmented figure.
+
+The framework-independent pagination regression test can be run with any
+C++17 compiler (including the macOS command-line tools):
+
+```sh
+c++ -std=c++17 macos/check_print_pagination.cpp -o /tmp/geist-check-pagination
+/tmp/geist-check-pagination
+```
 
 This is a single-book proof of concept, not a batch manager. It uses the
 local ad-hoc, unsandboxed development build; the App Store sandbox would

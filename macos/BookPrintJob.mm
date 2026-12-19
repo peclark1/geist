@@ -2,12 +2,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #import "BookPrintJob.h"
+#include "PrintPagination.h"
 #import "BookSource.h"
 
 #import <PDFKit/PDFKit.h>
 #import <WebKit/WebKit.h>
 
 #include <cmath>
+#include <utility>
 
 namespace {
 NSString *const GBPrintErrorDomain = @"gent.cyber.geist-viewer.print";
@@ -176,7 +178,27 @@ PDFDocument *paginatePDF(NSData *data, NSDictionary *layout, NSSize paper) {
   NSSize pageSize = firstBox.size.width > paper.width - 126
       ? NSMakeSize(paper.height, paper.width) : paper;
   CGFloat scale = MIN(1.0, (pageSize.width - 128) / firstBox.size.width);
-  CGFloat available = (pageSize.height - 132) / scale;
+  const CGFloat printableHeight = pageSize.height - 132;
+  CGFloat available = printableHeight / scale;
+  std::vector<geist_print::ProtectedSpan> figures;
+  for (NSDictionary *range in layout[@"figures"]) {
+    double top = MAX(0, [range[@"top"] doubleValue]);
+    double bottom = MIN(contentHeight, [range[@"bottom"] doubleValue]);
+    if (bottom > top) figures.push_back({top, bottom});
+  }
+  figures = geist_print::mergeSpans(std::move(figures));
+  // A capture normally contains one long source page. If WebKit itself
+  // divides a figure between source pages, do not silently export a split.
+  CGFloat boundary = 0;
+  for (size_t i = 1; i < CGPDFDocumentGetNumberOfPages(source); ++i) {
+    boundary += CGPDFPageGetBoxRect(CGPDFDocumentGetPage(source, i), kCGPDFMediaBox).size.height;
+    for (const auto &figure : figures) {
+      if (figure.top < boundary && boundary < figure.bottom) {
+        CGPDFDocumentRelease(source);
+        return nil;
+      }
+    }
+  }
   NSMutableData *output = [NSMutableData data];
   CGDataConsumerRef consumer = CGDataConsumerCreateWithCFData((__bridge CFMutableDataRef)output);
   CGRect targetBox = CGRectMake(0, 0, pageSize.width, pageSize.height);
@@ -188,6 +210,11 @@ PDFDocument *paginatePDF(NSData *data, NSDictionary *layout, NSSize paper) {
     CGRect sourceBox = CGPDFPageGetBoxRect(sourcePage, kCGPDFMediaBox);
     CGFloat height = MIN(sourceBox.size.height, contentHeight - offset);
     if (height <= 0) break;
+    std::vector<geist_print::ProtectedSpan> localFigures;
+    for (const auto &figure : figures) {
+      if (figure.bottom <= offset || figure.top >= offset + height) continue;
+      localFigures.push_back({MAX(0, figure.top - offset), MIN(height, figure.bottom - offset)});
+    }
     CGFloat start = 0;
     while (start < height) {
       CGFloat end = MIN(start + available, height);
@@ -205,14 +232,18 @@ PDFDocument *paginatePDF(NSData *data, NSDictionary *layout, NSSize paper) {
         }
         if (best) end = best;
       }
+      const auto sliceLayout = geist_print::chooseSlice(start, height, scale,
+          printableHeight, end, localFigures);
+      end = sliceLayout.end;
+      CGFloat pageScale = sliceLayout.scale;
       CGPDFContextBeginPage(context, nullptr);
       CGContextSaveGState(context);
       CGFloat slice = end - start;
-      CGContextClipToRect(context, CGRectMake(64, pageSize.height - 62 - slice * scale,
-          sourceBox.size.width * scale, slice * scale));
+      CGContextClipToRect(context, CGRectMake(64, pageSize.height - 62 - slice * pageScale,
+          sourceBox.size.width * pageScale, slice * pageScale));
       CGContextTranslateCTM(context, 64,
-          pageSize.height - 62 - (sourceBox.size.height - start) * scale);
-      CGContextScaleCTM(context, scale, scale);
+          pageSize.height - 62 - (sourceBox.size.height - start) * pageScale);
+      CGContextScaleCTM(context, pageScale, pageScale);
       CGContextDrawPDFPage(context, sourcePage);
       CGContextRestoreGState(context);
       CGPDFContextEndPage(context);
@@ -333,7 +364,13 @@ PDFDocument *paginatePDF(NSData *data, NSDictionary *layout, NSSize paper) {
          "const range = document.createRange(); range.setStart(node, i + 1);"
          "range.setEnd(node, i + 2); const rect = range.getBoundingClientRect();"
          "if (rect.height) lines.push(Math.round(rect.top + scrollY)); } } }"
-         "return {width, viewport, height, blocks:uniq(blocks), lines:uniq(lines)}; })()"
+         // Figure wrappers include their caption; standalone inline images
+         // also need protection (for example in fixed-width terminal screens).
+         "const figures = [...root.querySelectorAll('figure,.geist-figure,img,svg')]"
+         ".map(e => e.getBoundingClientRect()).filter(r => r.width && r.height)"
+         ".map(r => ({top:Math.max(0,Math.floor(r.top+scrollY)-1),"
+         "bottom:Math.min(height,Math.ceil(r.bottom+scrollY)+1)}));"
+         "return {width, viewport, height, blocks:uniq(blocks), lines:uniq(lines), figures}; })()"
       completionHandler:^(id positions, NSError *layoutError) {
     if (!self->_completion || self->_cancelled) return;
     if (layoutError) { [self finish:nil error:layoutError]; return; }
