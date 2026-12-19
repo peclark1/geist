@@ -163,6 +163,61 @@ reference remains open.
 All R-items are open. In particular, do not infer a lost control merely
 from the fact that a hardcopy PDF groups screens differently.
 
+## R05 research update: independent IBM readers (2026-12-19)
+
+IBM still lists original BookManager packages in its
+[public download directory](https://public.dhe.ibm.com/ps/products/bookmanager/tools/).
+These are candidate reference implementations, not yet tested locally.
+
+| Candidate | Package in IBM directory | Published platform / role |
+| --- | --- | --- |
+| IBM Softcopy Reader 4.0 | [ilrjava.exe](https://public.dhe.ibm.com/ps/products/bookmanager/tools/ilrjava.exe) | Windows XP SP3, 7 or 10; Java-based reader |
+| IBM Softcopy Reader for Linux | [ilrjaval.tgz](https://public.dhe.ibm.com/ps/products/bookmanager/tools/ilrjaval.tgz) | Linux distribution from 2007; investigate architecture and runtime requirements before installation |
+| IBM Library Reader 2.0.2 | [ilrwinen.exe](https://public.dhe.ibm.com/ps/products/bookmanager/tools/ilrwinen.exe) | Windows 3.1, 95, 98, NT or 2000 |
+| IBM Library Reader/2 | [ios2pen1.exe](https://public.dhe.ibm.com/ps/products/bookmanager/tools/ios2pen1.exe), [ios2pen2.exe](https://public.dhe.ibm.com/ps/products/bookmanager/tools/ios2pen2.exe) | OS/2 |
+| IBM Library Reader for DOS | [idospenu.exe](https://public.dhe.ibm.com/ps/products/bookmanager/tools/idospenu.exe) | DOS |
+
+IBM's [Softcopy Reader product documentation](https://www.ibm.com/support/pages/ibm-softcopy-reader)
+advertises whole-book printing, while its
+[z/OS V1R12 Information Roadmap](https://publibfp.boulder.ibm.com/epubs/pdf/e0z2c1b0.pdf)
+recommends printing only selected topics from BOO for hardcopy quality,
+rather than treating BOO printout as equivalent to the separately produced
+PDF. The two statements are compatible: availability of a print function
+does not establish print fidelity. See IBM's
+[Windows 4.0 installation prerequisites](https://www.ibm.com/support/pages/ibm-softcopy-reader-windows-v40-0)
+and [older Windows reader documentation](https://www.ibm.com/support/pages/ibm-library-reader-windows)
+for supported historical environments.
+
+Proposed first experiment: install Softcopy Reader 4.0 in an isolated
+Windows 10 VM (IBM lists it as supported), open the exact private
+GG24-3442-02 BOO, record the software version and display settings, inspect
+Figures 80-82 interactively, then print the topics and try whole-book print
+to a PDF printer. Compare row geometry, the figure/caption relationship,
+content coverage, image support, selectable text, and pagination against
+Geist and the IBM reference PDF. Use a read-only copy of the source and
+avoid exposing an unsupported guest to the internet. Record the results
+before considering batch automation. The downloads were located and
+listed, not executed or validated; this proposal awaits local testing.
+
+Another lead is Kevin Bowling's [boo2pdf](https://github.com/kev009/boo2pdf).
+Its [original project description](https://ps-2.kev009.com/boo2pdf/)
+states that it used IBM's Linux Softcopy Reader libraries to produce HTML
+and images, then HTMLDOC for PDF creation. This is a potentially useful
+independent BOO decoding reference and batch-conversion starting point,
+not an independent print-layout implementation. The old web service is
+discontinued; the author reports missing legacy image conversions and
+incomplete internal-link/heading handling. The
+[ArchiveTeam format entry](https://fileformats.archiveteam.org/wiki/IBM_BookManager_book)
+notes the dependency on 32-bit Linux native libraries. The original
+project also identifies IBM's Book Graphics Conversion Utility
+(TransMogrifier) as an option for older graphics. Do not modify archival
+BOO originals with it; investigate separately on copies if needed.
+The wrapper's present buildability and compatibility are unverified.
+
+R05 remains open: finding software is not the same as establishing a
+working reference, and neither IBM softcopy printout nor HTMLDOC output
+should be assumed to reproduce IBM's original hardcopy layout.
+
 ## Reproduction procedure
 
 On the Mac, keep the existing working CMake configuration and build the
@@ -231,3 +286,6 @@ swift macos/check_packet_pdf.swift "$work/packet.pdf"
 
 - 2026-12-19: Initial record of the V4/V5 baseline and source-first decision.
   Documentation only; no parser, renderer or PDF changes in this workload.
+- 2026-12-19: Recorded R05 candidate original IBM readers, official printing
+  documentation, and the historical IBM-library-based conversion lead.
+  Reference software discovery only; no installation or functional changes.
