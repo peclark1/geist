@@ -122,7 +122,13 @@ const char *utf8(NSString *text) {
   printInfo.paperSize = NSMakeSize(612, 792);
   self.job = [[GBBookPrintJob alloc] initWithSource:source printInfo:printInfo];
   std::cout << "PDF export: rendering " << utf8(self.inputURL.path) << " ("
-            << source.contents.count << " topics)" << std::endl;
+            << source.contents.count << " topics; "
+            << [source.bookInformation[@"tocTopicCount"] unsignedLongLongValue]
+            << " TOC entries, "
+            << [source.bookInformation[@"indexedTopicCount"] unsignedLongLongValue]
+            << " indexed topics, "
+            << [source.bookInformation[@"unlistedTopicCount"] unsignedLongLongValue]
+            << " unlisted topics included)" << std::endl;
   [self.job startWithCompletion:^(PDFDocument *document, NSError *printError) {
     if (printError) {
       [self fail:printError.localizedDescription];

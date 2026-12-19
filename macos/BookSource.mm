@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #import "BookSource.h"
+#include "PrintTopicOrder.h"
 
 #include "geist/document.hpp"
 
@@ -54,11 +55,13 @@ NSString *cleanSnippet(NSString *text) {
   return [text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
 }
 struct Destination { std::string topic, fragment, resource; };
+using PrintEntries = std::unordered_map<std::string, geist::TocEntry>;
 } // namespace
 
 @implementation GBBookSource {
   std::shared_ptr<geist::BooDocument> _document;
   std::unordered_map<std::string, Destination> _links;
+  std::shared_ptr<const PrintEntries> _printEntries;
   NSMutableDictionary<NSString *, NSData *> *_objects;
   NSString *_bookTitle;
   NSArray<NSDictionary<NSString *, id> *> *_contents;
@@ -86,6 +89,7 @@ struct Destination { std::string topic, fragment, resource; };
 - (void)closeBook {
   @synchronized(self) {
     _document.reset();
+    _printEntries.reset();
     _links.clear();
     [_objects removeAllObjects];
   }
@@ -103,21 +107,43 @@ struct Destination { std::string topic, fragment, resource; };
     _bookTitle = [stringOf(book.title.empty() ? book.short_title : book.title)
         stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     NSMutableArray *rows = [NSMutableArray array];
-    for (const auto &entry : _document->table_of_contents()) {
+    const auto appendEntry = [&](const geist::TocEntry &entry, unsigned level) {
       NSString *topicID = stringOf(entry.id);
       NSString *title = [stringOf(entry.title) stringByTrimmingCharactersInSet:
           NSCharacterSet.whitespaceAndNewlineCharacterSet];
-      [rows addObject:@{@"id":topicID, @"title":title, @"level":@(entry.level)}];
-    }
-    _contents = [rows copy];
-    for (const auto &entry : _document->table_of_contents()) {
+      [rows addObject:@{@"id":topicID, @"title":title, @"level":@(level)}];
       for (const auto &target : entry.link_targets()) {
         Destination dest{entry.id, target.fragment, target.resource};
         _links[target.id] = dest;
         if (target.kind == geist::LinkTargetKind::figure) _links["FIG" + target.id] = dest;
         if (target.kind == geist::LinkTargetKind::table) _links["TBL" + target.id] = dest;
       }
+    };
+    NSUInteger unlisted = 0;
+    if (self.printMode) {
+      std::vector<std::string> indexed, toc;
+      for (const auto &topic : _document->topics()) indexed.push_back(topic.id);
+      for (const auto &entry : _document->table_of_contents()) toc.push_back(entry.id);
+      auto printEntries = std::make_shared<PrintEntries>();
+      for (const auto &id : geist_print::printTopicOrder(indexed, toc)) {
+        // The TOC is not a completeness inventory: deep sections may only
+        // be reachable by the full topic catalog. Retain synthesized entries
+        // so the link index and later HTML render share their lazy caches.
+        const auto *listed = _document->find_toc_entry(id);
+        auto entry = _document->topic_entry(id);
+        auto key = geist_print::topicKey(entry.id);
+        if (printEntries->count(key)) continue; // canonical topic aliases
+        if (!listed) ++unlisted;
+        unsigned level = listed ? entry.level : geist_print::printHeadingLevel(entry.heading_level);
+        appendEntry(entry, level);
+        printEntries->emplace(std::move(key), std::move(entry));
+      }
+      @synchronized(self) { _printEntries = std::move(printEntries); }
+    } else {
+      for (const auto &entry : _document->table_of_contents())
+        appendEntry(entry, entry.level);
     }
+    _contents = [rows copy];
     const auto &metadata = _document->metadata();
     NSMutableDictionary<NSString *, id> *info = [NSMutableDictionary dictionary];
     auto append = [&](NSString *key, const std::string &value) {
@@ -142,6 +168,9 @@ struct Destination { std::string topic, fragment, resource; };
     }
     append(@"statusReason", _document->status_reason());
     info[@"topicCount"] = @(_contents.count);
+    info[@"tocTopicCount"] = @(_document->table_of_contents().size());
+    info[@"indexedTopicCount"] = @(_document->topics().size());
+    info[@"unlistedTopicCount"] = @(unlisted);
     info[@"resourceCount"] = @(_document->resources().size());
     info[@"fileURL"] = url;
     info[@"fileSize"] = @(metadata.file_size);
@@ -189,9 +218,16 @@ struct Destination { std::string topic, fragment, resource; };
 - (NSData *)topicData:(NSString *)topicID {
   std::shared_ptr<geist::BooDocument> document;
   std::unordered_map<std::string, Destination> links;
-  @synchronized(self) { document = _document; links = _links; }
+  std::shared_ptr<const PrintEntries> printEntries;
+  @synchronized(self) { document = _document; links = _links; printEntries = _printEntries; }
   if (!document) return nil;
-  const auto *entry = document->find_toc_entry(bytesOf(topicID));
+  const geist::TocEntry *entry = nullptr;
+  if (printEntries) {
+    auto found = printEntries->find(geist_print::topicKey(bytesOf(topicID)));
+    if (found != printEntries->end()) entry = &found->second;
+  } else {
+    entry = document->find_toc_entry(bytesOf(topicID));
+  }
   if (!entry) return nil;
   geist::HtmlRenderOptions render;
   render.resolve_topic = [](const std::string &id) -> std::optional<std::string> { return topicURL(id); };
@@ -201,10 +237,11 @@ struct Destination { std::string topic, fragment, resource; };
       if (entry.id == id) return objectURL(id);
     return std::nullopt;
   };
-  render.resolve_anchor = [document, links, topicID](const std::string &id) -> std::optional<std::string> {
+  render.resolve_anchor = [document, links, printEntries, topicID](const std::string &id) -> std::optional<std::string> {
     auto found = links.find(id);
     if (found == links.end()) {
-      if (document->find_toc_entry(id)) return topicURL(id);
+      if (document->find_toc_entry(id) ||
+          (printEntries && printEntries->count(geist_print::topicKey(id)))) return topicURL(id);
       return std::nullopt;
     }
     const auto &dest = found->second;

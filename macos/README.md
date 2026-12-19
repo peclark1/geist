@@ -94,6 +94,33 @@ c++ -std=c++17 macos/check_print_pagination.cpp -o /tmp/geist-check-pagination
 /tmp/geist-check-pagination
 ```
 
+Full-book printing and direct PDF export enumerate the complete indexed
+source topic catalog in record order, rather than treating the published
+table of contents as a complete inventory. Nested topics omitted from the
+TOC are included in the output and its regenerated contents. Any TOC-only
+entries are retained at the end; the original CONTENTS topic is still
+replaced by the page-numbered generated list. Normal reader navigation uses
+the original TOC. The export log reports both catalog counts and the number
+of unlisted topics included.
+
+Run the portable catalog regression test with:
+
+```sh
+c++ -std=c++17 macos/check_print_topic_order.cpp -o /tmp/geist-check-topics
+/tmp/geist-check-topics
+```
+
+If you have a local copy of IBM publication GG24-3442-02, the following
+fixture-specific smoke check looks for reference material that was missing
+in the TOC-only export:
+
+```sh
+swift macos/check_tcpip_pdf.swift /tmp/exported-tcpip.pdf
+```
+
+The IBM book is not a repository test fixture and should not be committed.
+A successful check still does not prove full source rendering fidelity.
+
 This is a single-book proof of concept, not a batch manager. It uses the
 local ad-hoc, unsandboxed development build; the App Store sandbox would
 require a separate user-granted output access design.
