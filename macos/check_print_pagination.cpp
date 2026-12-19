@@ -23,6 +23,12 @@ int main() {
   page = chooseSlice(0, 800, 1, 480, 400, {{300, 450}});
   assert(page.end == 450 && page.scale == 1);
 
+  // Ordinary text figures are atomic when they fit at the width scale,
+  // but an oversized text figure must not be shrunk to a single page.
+  assert(protectFigure(480, 480, true));
+  assert(!protectFigure(481, 480, true));
+  assert(protectFigure(800, 480, false));
+
   // Tall figure: a page starting at (or shortly before) its top scales
   // down just enough to fit it with its caption.
   page = chooseSlice(0, 900, 1, 480, 480, {{32, 800}});

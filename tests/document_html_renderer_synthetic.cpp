@@ -881,9 +881,55 @@ int main() {
   contains(complete, "</body>\n</html>\n",
            "complete document is not closed");
 
+  // The text figure's source anchor, frame rules, verbatim rows and
+  // caption lower to separate blocks. They must form one HTML figure,
+  // without swallowing the next paragraph or an adjacent figure.
+  DocumentIR text_figures;
+  const auto add = [&](auto node, const char *detail) {
+    auto part = block(std::move(node));
+    part.origin.detail = detail;
+    text_figures.blocks.push_back(std::move(part));
+  };
+  add(AnchorBlockIR{"FIGSCREEN", AnchorRoleIR::figure}, "figure anchor");
+  add(AnchorBlockIR{"SPTSCREEN"}, "figure spot anchor");
+  add(ThematicBreakBlockIR{}, "figure frame rule");
+  PreformattedBlockIR screen;
+  screen.lines = {"  +--+ ", "  |<>| ", "  +--+"};
+  add(screen, "figure block: verbatim body");
+  add(ThematicBreakBlockIR{}, "figure frame rule");
+  add(ParagraphBlockIR{text("Figure 1. Terminal & screen")}, "figure caption");
+  add(AnchorBlockIR{"FIGNEXT", AnchorRoleIR::figure}, "figure anchor");
+  add(screen, "figure block: verbatim body");
+  add(ParagraphBlockIR{text("After figure")}, "");
+  add(screen, "ordinary example");
+  geist::HtmlRenderOptions text_options;
+  text_options.id_prefix = "topic-";
+  const auto text_html = render_document_html_blocks(text_figures, text_options);
+  const auto first = text_html.find("<figure class=\"geist-figure geist-figure--text\">");
+  const auto first_end = text_html.find("</figure>", first);
+  const auto second = text_html.find("<figure", first_end);
+  const auto second_end = text_html.find("</figure>", second);
+  require(first != std::string::npos && first_end < second &&
+              second < second_end, "adjacent text figures were not grouped separately");
+  const auto caption = text_html.find("<figcaption class=\"geist-paragraph geist-figure-caption\">Figure 1. Terminal &amp; screen</figcaption>");
+  require(first < caption && caption < first_end,
+          "text figure caption did not stay inside the figure");
+  require(first < text_html.find("id=\"topic-FIGSCREEN\"") &&
+              text_html.find("id=\"topic-SPTSCREEN\"") < first_end,
+          "text figure anchors were not preserved inside its wrapper");
+  contains(text_html, "  +--+ \n  |&lt;&gt;| \n  +--+", "screen columns changed");
+  require(second_end < text_html.find("After figure") &&
+              second_end < text_html.rfind("<pre"),
+          "following prose or ordinary example was absorbed by the figure");
+  absent(render_document_html_blocks(text_figures.blocks, text_options, {},
+                                     HtmlPhraseElements::generic),
+         "geist-figure--text", "Markdown HTML fallback changed");
+
   // The documented class scheme, checked in both directions against the
   // shipped example stylesheet.
   auto classes = emitted_classes(fragment);
+  for (const auto &value : emitted_classes(text_html))
+    classes.insert(value);
   for (const auto &value : emitted_classes(resolved))
     classes.insert(value);
   // Classes only the topic-level routes can emit, which a synthetic document

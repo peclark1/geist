@@ -361,6 +361,10 @@ void test_positioned_spot_anchor_and_lnk() {
   require((*blocks)[1].origin.fidelity == DocumentFidelityIR::typed,
           "represented figure body anchor remained degraded");
   const auto html = render_document_html_blocks(*blocks, {});
+  const auto wrapper = html.find("<figure class=\"geist-figure geist-figure--text\">");
+  require(wrapper != std::string::npos && wrapper < html.find("id=\"FIGDRAWN\"") &&
+              html.find("</pre>") < html.find("</figure>"),
+          "lowered text figure was not grouped: " + html);
   const auto markdown = render_document_markdown(
       DocumentIR{{"TEST", "Positioned anchor"}, *blocks});
   const auto html_before = html.find("before\n");

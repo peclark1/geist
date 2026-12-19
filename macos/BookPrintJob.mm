@@ -184,7 +184,12 @@ PDFDocument *paginatePDF(NSData *data, NSDictionary *layout, NSSize paper) {
   for (NSDictionary *range in layout[@"figures"]) {
     double top = MAX(0, [range[@"top"] doubleValue]);
     double bottom = MIN(contentHeight, [range[@"bottom"] doubleValue]);
-    if (bottom > top) figures.push_back({top, bottom});
+    // Long text figures remain pageable at their original text scale.
+    // Short text figures and graphical figures are protected as a unit.
+    const bool textFigure = [range[@"textFigure"] boolValue];
+    if (bottom > top &&
+        geist_print::protectFigure(bottom - top, available, textFigure))
+      figures.push_back({top, bottom});
   }
   figures = geist_print::mergeSpans(std::move(figures));
   // A capture normally contains one long source page. If WebKit itself
@@ -367,9 +372,10 @@ PDFDocument *paginatePDF(NSData *data, NSDictionary *layout, NSSize paper) {
          // Figure wrappers include their caption; standalone inline images
          // also need protection (for example in fixed-width terminal screens).
          "const figures = [...root.querySelectorAll('figure,.geist-figure,img,svg')]"
-         ".map(e => e.getBoundingClientRect()).filter(r => r.width && r.height)"
-         ".map(r => ({top:Math.max(0,Math.floor(r.top+scrollY)-1),"
-         "bottom:Math.min(height,Math.ceil(r.bottom+scrollY)+1)}));"
+         ".map(e => ({r:e.getBoundingClientRect(), textFigure:e.classList.contains('geist-figure--text')}))"
+         ".filter(({r}) => r.width && r.height)"
+         ".map(({r,textFigure}) => ({top:Math.max(0,Math.floor(r.top+scrollY)-1),"
+         "bottom:Math.min(height,Math.ceil(r.bottom+scrollY)+1),textFigure}));"
          "return {width, viewport, height, blocks:uniq(blocks), lines:uniq(lines), figures}; })()"
       completionHandler:^(id positions, NSError *layoutError) {
     if (!self->_completion || self->_cancelled) return;

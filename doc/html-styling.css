@@ -201,6 +201,18 @@
   text-align: center;
 }
 
+/* Verbatim figures retain the alignment and paragraph style of their
+   original blocks; unlike a picture, their text columns must not center. */
+.geist-figure--text {
+  margin: 0;
+  text-align: start;
+}
+
+.geist-figure--text .geist-figure-caption {
+  font-style: inherit;
+  margin-block: 0.75em;
+}
+
 .geist-figure-image {
   max-width: 100%;
   height: auto;

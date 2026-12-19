@@ -358,6 +358,7 @@ public:
   PhraseKindIR phrase(PhraseKindIR value) const noexcept {
     return phrases_ == HtmlPhraseElements::hosted ? value : PhraseKindIR::none;
   }
+  bool native_html() const noexcept { return phrases_ == HtmlPhraseElements::hosted; }
   std::string release() { return std::move(out_); }
 
   // Markup this renderer emits.  Never a source byte.
@@ -676,8 +677,63 @@ void append_preformatted(HtmlSink &sink, const PreformattedBlockIR &node,
 
 void append_block(HtmlSink &sink, const BlockIR &block);
 
-void append_blocks(HtmlSink &sink, const BlockSequenceIR &blocks) {
-  for (const auto &block : blocks) append_block(sink, block);
+// Recognize only the exact sequence emitted by lower_preformatted_figure.
+// Its semantic origins distinguish frame rules and captions from ordinary
+// rules and prose. Keep the individual blocks (and their provenance) intact;
+// in particular do not infer a figure from the shape or wording of a <pre>.
+std::size_t text_figure_end(const BlockSequenceIR &blocks, std::size_t start) {
+  const auto *anchor = std::get_if<AnchorBlockIR>(&blocks[start].node);
+  if (!anchor || anchor->role != AnchorRoleIR::figure ||
+      blocks[start].origin.detail != "figure anchor")
+    return start;
+  auto i = start + 1;
+  while (i < blocks.size() &&
+         std::holds_alternative<AnchorBlockIR>(blocks[i].node) &&
+         blocks[i].origin.detail == "figure spot anchor")
+    ++i;
+  const auto rule = [&] {
+    return i < blocks.size() &&
+           std::holds_alternative<ThematicBreakBlockIR>(blocks[i].node) &&
+           blocks[i].origin.detail == "figure frame rule";
+  };
+  if (rule()) ++i;
+  if (i == blocks.size() ||
+      !std::holds_alternative<PreformattedBlockIR>(blocks[i].node) ||
+      blocks[i].origin.detail != "figure block: verbatim body")
+    return start;
+  ++i;
+  if (rule()) ++i;
+  if (i < blocks.size() &&
+      std::holds_alternative<ParagraphBlockIR>(blocks[i].node) &&
+      blocks[i].origin.detail == "figure caption")
+    ++i;
+  return i;
+}
+
+void append_blocks(HtmlSink &sink, const BlockSequenceIR &blocks,
+                   std::size_t start = 0, bool newlines = false) {
+  for (auto i = start; i < blocks.size();) {
+    if (newlines && i != start) sink.newline();
+    // Markdown's compound-block HTML fallback keeps its old serialization.
+    const auto end = sink.native_html() ? text_figure_end(blocks, i) : i;
+    if (end == i) {
+      append_block(sink, blocks[i++]);
+      continue;
+    }
+    sink.markup("<figure class=\"geist-figure geist-figure--text\">");
+    for (; i < end; ++i) {
+      const auto &part = blocks[i];
+      if (const auto *caption = std::get_if<ParagraphBlockIR>(&part.node)) {
+        open_block(sink, "figcaption", "geist-paragraph geist-figure-caption",
+                   part.origin);
+        append_inlines(sink, caption->content);
+        close_block(sink, "figcaption");
+      } else {
+        append_block(sink, part);
+      }
+    }
+    close_block(sink, "figure");
+  }
 }
 
 // A row revised in this edition carries its mark for the stylesheet's
@@ -848,8 +904,7 @@ void append_block(HtmlSink &sink, const BlockIR &block) {
               append_label();
               append_inlines(sink, lead->content);
               close_block(sink, "p");
-              for (std::size_t child = 1; child < item.blocks.size(); ++child)
-                append_block(sink, item.blocks[child]);
+              append_blocks(sink, item.blocks, 1);
             } else {
               append_label();
               append_blocks(sink, item.blocks);
@@ -1204,11 +1259,7 @@ std::string render_document_html_blocks(
     const BlockSequenceIR &blocks, const geist::HtmlRenderOptions &options,
     const DocumentHtmlInlineResolver &resolve, HtmlPhraseElements phrases) {
   HtmlSink sink(options, &resolve, phrases);
-  for (std::size_t index = 0; index < blocks.size(); ++index) {
-    if (index != 0)
-      sink.newline();
-    append_block(sink, blocks[index]);
-  }
+  append_blocks(sink, blocks, 0, true);
   return sink.release();
 }
 

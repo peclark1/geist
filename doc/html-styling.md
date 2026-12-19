@@ -109,6 +109,12 @@ itself, so a new block type cannot ship without a class.
 
 The element is a starting point; the class does not vary with it.
 
+A source-defined verbatim text figure uses a
+`<figure class="geist-figure geist-figure--text">` around its existing
+anchors, optional rules, preformatted body and optional caption
+(`<figcaption class="geist-paragraph geist-figure-caption">`).
+Ordinary preformatted examples and picture figures are unchanged.
+
 ### Child classes
 
 A block's parts are addressable too.

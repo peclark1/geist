@@ -10,6 +10,12 @@ namespace geist_print {
 struct ProtectedSpan { double top, bottom; };
 struct PageSlice { double end, scale; };
 
+// A text figure that exceeds one printable page must retain its readable
+// scale. Graphical figures continue to use the existing atomic-fit policy.
+inline bool protectFigure(double height, double available, bool textFigure) {
+  return !textFigure || height <= available;
+}
+
 // Work with sorted, nonoverlapping intervals so a break never lands inside
 // a second image when moved to the edge of the first.
 inline std::vector<ProtectedSpan> mergeSpans(std::vector<ProtectedSpan> spans) {
