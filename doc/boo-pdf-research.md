@@ -312,6 +312,47 @@ searchable text and PDF geometry before collection-wide processing. Keep
 original BOO files and Geist available for independent comparison and
 fallback. No functional changes or manual data committed.
 
+
+### Collection-wide LSSM batch results (2026-12-20)
+
+Pete elected to run the unmodified 1.0 CLI tools over the collection on
+TrueNAS, outside the original synced source directory, before broad
+fidelity validation. The Python batch wrapper captured per-book stdout,
+stderr, exit codes, picture scan counters, SHA-256 hashes, output sizes,
+PDF page counts where pdfinfo was available, and resumable JSON/CSV audits.
+Concurrency was increased from one to eight and then sixteen independent
+book jobs (no changes to the LSSM decoder). Four supplied CSV reports were
+reviewed, keyed by source filename and taking the latest row. Final report
+20261220T214830.689297Z.csv contains all 20,374 unique source names; 5,772
+were resumed/skipped and are included in these status totals:
+
+- 20,340 OK; 25 REVIEW; 9 FAILED; no conflicts. 20,365 PDFs published
+  (99.956% of inputs); OK is not proof of content fidelity.
+- Source bytes: 24,825,606,144; output PDF bytes: 44,831,374,626.
+  9,808,119 counted pages across 20,360 PDFs; five initial PDFs lack
+  pdfinfo measurements. Median counted PDF 282 pages, largest 8,929.
+- Picture scans: 399,877 complete bitmaps, one partial (SX41-9868-00),
+  zero completely failed bitmaps, 21,018 decoded vectors, 26 failed vector
+  decodes, 16 other picture entries. Seven books failed the scan entirely.
+  These are decoder resource counts, not proof of PDF paint completeness.
+- 13 revisions of SC34-3164 (-04 through -16) each have two failed vectors.
+  Six other-format warnings may be benign (S85F-1676-00, SH19-4054-00,
+  SH45-5543-01, SH45-5544-01, SH45-5565-01, SH45-5584-01).
+- Five review rows stem solely from pdfinfo being unavailable at the time
+  of the initial test; validate published PDFs without reconversion.
+- Seven conversion failures also fail the independent scan (exit 1 for
+  both, ~7-8 ms conversion), suggesting an early decoder/opening issue;
+  two SX33-6104 revisions (-30 and -31) pass the picture scan but fail PDF
+  export after ~17 s. Exact causes require their per-book stderr logs.
+
+Next: review individual logs, check the five initial PDFs, investigate one
+representative SC34-3164 revision and the partial bitmap, then sample paired
+original IBM PDFs by publication/revision, including typical, very small
+and very large documents, and graphics/table-heavy examples. There are 64
+one-page outputs, which may be legitimate but merit a sample. The converted
+collection remains an access derivative; retain original BOO files. No
+manuals or reports containing private collection data are committed here.
+
 ## Reproduction procedure
 
 On the Mac, keep the existing working CMake configuration and build the
@@ -388,3 +429,6 @@ swift macos/check_packet_pdf.swift "$work/packet.pdf"
   decoder tests, compatibility and silent-loss risks; PDF comparison pending.
 - 2026-12-20: First supplied LSSM TCP/IP PDF compared with reference and
   Geist V5; promising candidate, collection-wide conversion still pending.
+
+- 2026-12-20: Reviewed completed LSSM collection batch audit; 20,365 PDFs
+  published, targeted exception review and paired fidelity tests pending.
