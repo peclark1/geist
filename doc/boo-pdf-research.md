@@ -353,6 +353,27 @@ one-page outputs, which may be legitimate but merit a sample. The converted
 collection remains an access derivative; retain original BOO files. No
 manuals or reports containing private collection data are committed here.
 
+
+### Failure log review (2026-12-20)
+
+All nine failed conversion logs supplied and inspected. Seven (GC09-1281-02,
+GC09-1331-00, GC34-5071-01, SA38-0092-00, SA38-0098-00, SC09-1264-03,
+SC34-5072-01) report `unsupported book format version` in both commands.
+In LSSM 1.0 src/core/boo.c, boo_open compares root+0x10 against bytes
+40 f1 4b f2 (EBCDIC space + 1.2); the actual values in these seven inputs
+are not known yet. Do not bypass the version check; examine source headers
+and determine layout compatibility first. Two books SX33-6104-30 and -31
+report `PDF error: input string not valid UTF-8` from Cairo, with successful
+picture scans and zero picture resources. Source review: src/core/pdf.c
+uses clean_text/g_utf8_make_valid for text layouts but passes book metadata
+and topic outline titles directly to Cairo. These are possible sites of
+invalid UTF-8, not confirmed root causes. Need the two source books to
+reproduce and locate the offending string; no sanitizing or render-only
+fix before determining whether a decoding defect is responsible.
+
+Recommendation: preserve the nine BOOs, check for paired original PDFs,
+inspect header bytes and reproduce UTF-8 errors separately. No code changes.
+
 ## Reproduction procedure
 
 On the Mac, keep the existing working CMake configuration and build the
@@ -432,3 +453,6 @@ swift macos/check_packet_pdf.swift "$work/packet.pdf"
 
 - 2026-12-20: Reviewed completed LSSM collection batch audit; 20,365 PDFs
   published, targeted exception review and paired fidelity tests pending.
+
+- 2026-12-20: All nine conversion failure logs reviewed; seven format
+  version rejections and two Cairo UTF-8 failures, source investigation pending.
