@@ -218,6 +218,62 @@ R05 remains open: finding software is not the same as establishing a
 working reference, and neither IBM softcopy printout nor HTMLDOC output
 should be assumed to reproduce IBM's original hardcopy layout.
 
+
+## LSSM Bookreader 1.0 alternative evaluation (2026-12-20)
+
+Joe pointed out the new [Large Scale Systems Museum Bookreader release](https://www.lssmuseum.org/software/bookreader).
+The supplied source archive matches the published SHA-256:
+`22085907d94f41cc740707741004f6c8443dbe7b464c4c25d53ae3c8367f067d`.
+Its BSD-licensed C implementation includes headless `boo2pdf`, `boo2text`
+and `boo2dump`. PDF output is native Cairo/Pango with outline, internal
+links, native bitmap/GDF and GIF support; GTK is not needed for the tools.
+The included BOO-FORMAT.md claims comparison against IBM Softcopy Reader 3.7
+on 4,700+ real books, not independently reproduced here. The release archive
+does not contain the test directory referenced in the README.
+
+Revised project priority agreed in discussion: completeness, meaning,
+searchability, and reliable batch processing matter more than original
+pagination, typography or visual polish. Keep BOO as archival master; PDF
+is an access derivative. No decision to switch converters until sample
+PDFs are verified.
+
+**Executed checks:** manually compiled unmodified C decoder and CLI sources
+for boo2text and boo2dump (GCC, no GUI/PDF dependencies). Both ran on the
+same private TCP/IP BOO identified by hash above. Raw text and structured
+dump returned exit 0 with no diagnostic stderr; topics 0..262 (0 is book
+metadata) were emitted. A small C audit using boo_topic_lines and
+boo_word_errors found 262 nonempty book topics, 26,918 raw display/control
+lines, zero topic failures and zero unknown-token errors. Both text and
+structured dump contain all three previous regression strings; topic IDs
+4.3.2.1, 4.3.3.1 and 4.2.4.1 are confirmed. The picture scan returned
+22 complete native bitmap decodes, 0 partial/failed/other and no vectors,
+and the structured dump contains 22 nonzero-image blocks. These checks
+demonstrate decoder coverage for a single book, not accuracy of PDF paint.
+Full make tools failed in the development environment for missing Cairo,
+Pango, GLib and GdkPixbuf development headers; no LSSM PDF has been verified.
+
+**Source review cautions:** boo_open rejects versions other than 1.2 and
+code pages other than 500. Unknown tokens increment boo_word_errors but
+are skipped; CLI PDF rendering continues past a null topic loader without
+reporting it, and failed standalone picture rendering may leave only the
+caption. The format document states that some GDF orders (e.g. arcs,
+patterns, line styles) are skipped. PDF preformatted text shrinks to fit
+portrait US Letter within a 4-9 point range, and is still pageable by line;
+very wide examples may exceed the width at its minimum font size. Keep
+optional heuristic table reconstruction disabled initially. Success return
+code alone is insufficient for a content-conservation guarantee.
+
+**Proposed next experiment:** build tools on Ubuntu with build-essential,
+pkg-config, libcairo2-dev, libpango1.0-dev, libgdk-pixbuf-2.0-dev,
+libglib2.0-dev, using make tools. Run build/boo2pdf on GG24-3442-02 with
+a fresh output path, compare the PDF with Geist V5 and the reference, then
+test old and graphics-heavy books and the redistributable packet fixture.
+Use boo2dump --scan-pictures and decoder diagnostics; inspect geometry and
+text extraction, not merely return status. If satisfactory, choose a
+resumable validated batch workflow on Linux; retain Geist as a fallback
+and independent comparison. No third-party code or book data committed.
+
+
 ## Reproduction procedure
 
 On the Mac, keep the existing working CMake configuration and build the
@@ -289,3 +345,6 @@ swift macos/check_packet_pdf.swift "$work/packet.pdf"
 - 2026-12-19: Recorded R05 candidate original IBM readers, official printing
   documentation, and the historical IBM-library-based conversion lead.
   Reference software discovery only; no installation or functional changes.
+
+- 2026-12-20: Recorded revised fidelity priorities and LSSM Bookreader 1.0
+  decoder tests, compatibility and silent-loss risks; PDF comparison pending.
