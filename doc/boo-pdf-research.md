@@ -274,6 +274,44 @@ resumable validated batch workflow on Linux; retain Geist as a fallback
 and independent comparison. No third-party code or book data committed.
 
 
+### First LSSM PDF result (2026-12-20)
+
+Pete supplied the PDF produced locally from the same TCP/IP test manual
+(GG24-3442-02); he reported very fast conversion, without a measured elapsed
+time. PDF SHA-256: 2821c661f8e14bbc1ed4b541e2bdf99a43941e15b8a56869a6277608152cc2c7.
+Independent PyMuPDF inspection of the supplied derivative and IBM reference:
+
+| Metric | IBM reference | Geist V5 | LSSM 1.0 |
+| --- | ---: | ---: | ---: |
+| Pages | 324 | 849 | 318 |
+| Portrait pages | 324 | 250 | 318 |
+| Landscape pages | 0 | 599 | 0 |
+| File size | 1,173,024 B | ~19 MB | 1,606,371 B |
+| Outline entries | 213 | not measured here | 262 |
+
+LSSM has extractable text on every page, 1,561 internal link annotations
+with in-range destination pages, and 22 page-image references across 20
+pages, consistent with the earlier 22 decoded bitmap blocks. The reference
+also has images on 20 pages but uses 54 references, so reference counts are
+not a direct image-content comparison. No extracted text block bbox exceeded
+the page boundary by more than one point. This is a geometry check, not
+proof of absence of clipping or overlap. Outline count is consistent with
+262 source topics but does not by itself establish correct topic coverage.
+All three previous regression strings are present: PAGESCROLL on PDF page
+109, Help for 3270 Keyboard Mapping on page 124, and Display VT Keyboard Map
+on pages 126-127. Rendered pages 124-127 visually show readable fixed-width
+screen examples and Figure 80/81 captions, with some screen frames split
+across page boundaries. This is acceptable for the revised access goal;
+we have not performed exhaustive character/graphics equivalence testing.
+
+**Recommendation:** promote LSSM to leading candidate for the one-time
+collection conversion, not yet an approved replacement. Repeat the earlier
+10-book test, include older formats and graphics-heavy/unsupported cases,
+and measure conversion times, decoder diagnostics, topic/image coverage,
+searchable text and PDF geometry before collection-wide processing. Keep
+original BOO files and Geist available for independent comparison and
+fallback. No functional changes or manual data committed.
+
 ## Reproduction procedure
 
 On the Mac, keep the existing working CMake configuration and build the
@@ -348,3 +386,5 @@ swift macos/check_packet_pdf.swift "$work/packet.pdf"
 
 - 2026-12-20: Recorded revised fidelity priorities and LSSM Bookreader 1.0
   decoder tests, compatibility and silent-loss risks; PDF comparison pending.
+- 2026-12-20: First supplied LSSM TCP/IP PDF compared with reference and
+  Geist V5; promising candidate, collection-wide conversion still pending.
