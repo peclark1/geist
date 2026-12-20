@@ -374,6 +374,83 @@ fix before determining whether a decoding defect is responsible.
 Recommendation: preserve the nine BOOs, check for paired original PDFs,
 inspect header bytes and reproduce UTF-8 errors separately. No code changes.
 
+
+### Targeted fidelity sample (2026-12-20)
+
+Ten deliberately selected batch derivatives and their corresponding BOOs
+were supplied. Nine matching original PDFs were included; SH12-2231-00's
+original PDF was absent. All ten source and derivative SHA-256 hashes
+matched the final CSV. The unmodified LSSM 1.0 C decoder was independently
+run on every topic, and its boo_topic_info title (or ID fallback) compared
+sequentially against PyMuPDF outline entries. All 10,832 topics decoded
+with zero reported unknown dictionary tokens or failed topic reads; every
+outline title matched in sequence and destination page was in range.
+This checks topic/index structure, not complete body semantics.
+
+| Publication | Reference pages | LSSM batch pages | Topics | Source 5-word phrase coverage (screening) |
+| --- | ---: | ---: | ---: | ---: |
+| SC41-5801-04 | 1 | 1 | 1 | 100% |
+| SA41-3137-00 | 73 | 61 | 27 | 90.52% |
+| SC21-8077-02 | 436 | 411 | 395 | 92.63% |
+| GG24-3442-02 | 324 | 308 | 262 | 92.67% |
+| SC33-0328-01 | 311 | 640 | 861 | 90.42% |
+| SC34-3164-12 | 82 | 122 | 93 | 87.66% |
+| GC28-1757-09 | 700 | 677 | 1628 | 93.24% |
+| SC26-9944-07 | 1266 | 1168 | 675 | 97.97% |
+| SH12-2231-00 | not supplied | 550 | 1055 | 93.01% |
+| SC34-4815-01 | 618 | 7018 | 5835 | 91.77% |
+
+Phrase coverage is a heuristic only: Poppler pdftotext output, title/footer
+and digit-only lines stripped from derivative, NFKC/casefold, join
+line-ending hyphens, tokenize alphanumeric words; compare unique adjacent
+5-word tuples from raw boo2text display lines (prefix L: with following
+space) against derivative extraction. It ignores headings/control records
+and punctuation; counts cannot be interpreted as percent text retained.
+Reference-PDF phrase coverage varied from 65.50% to 94.78%, partly due to
+printed index page references, table reading order, OCR/figure text, bullets
+and other format differences. Specific missing phrase examples were checked.
+
+Visual findings (physical PDF page numbers):
+- One-page SC41-5801-04 really is a reference redirect; body preserved,
+  printed copyright line not shown in derivative (present in BOO metadata).
+- SA41-3137-00 reference p33 / derivative p29: sampled cable chart preserved.
+- GG24-3442-02 reference pp123,125 / derivative pp120-123: readable 3270/VT
+  screen examples, page breaks differ. Batch pagination differs from first
+  locally supplied 318-page derivative (308 here); no assumption of identity.
+- SC33-0328-01 reference p28 / derivative p29: sampled bar graph recognizable.
+  Reference p29 / derivative p32 Figure 4 pie chart is rendered as angular
+  polygons, with overlapping labels and title clipped. This is a confirmed
+  graphics fidelity defect despite all 251 vector decodes recorded as OK;
+  likely related to documented unsupported GDF orders (arcs/patterns), not
+  yet isolated at byte level. Seven derivative pages have text block bbox
+  beyond the page by >1 point; none found in the other nine derivatives.
+- SC34-3164-12 failed native vector IDs 108/109, both have GIF aliases
+  (271/284 bytes); reference p55 / derivative p83 icons visible, so warning
+  does not prove omission. Sample table reference p4 / derivative p12
+  preserves column relationships.
+- GC28-1757-09 reference p60 / derivative p56 nested JCL example legible;
+  SC26-9944-07 reference p674 / derivative p616 CREATE TABLE authorization
+  content matches in inspected excerpt. Examples not exhaustively verified.
+- SC34-4815-01 reference p601 / derivative p7002 Common Abend Codes screen
+  visually present but raster in derivative; source is PICTURE 3. This
+  explains missing search phrases that were extractable in reference; text
+  only consumers may miss content unless they can inspect/OCR pictures.
+  Topic pagination rather than lost topics accounts for much of the
+  extreme page inflation; not a complete duplication audit.
+- Some genuine source hyphens disappear in derivative text (take-back ->
+  takeback, expected-length -> expectedlength, in-stream -> instream);
+  one apparent missing For in a CL paragraph is present in PyMuPDF text
+  blocks but moved by Poppler extraction order. Preserve original source
+  and check critical code/syntax against original. No exhaustive textual
+  identity or numerical validation claim.
+
+Recommendation: useful for search and research, not certified replacements
+for original PDF/BOO. Prefer original PDFs where available, keep BOO
+archive, inspect original/source for high-stakes exact commands or vector
+charts; optional OCR for image-only information if needed. Defer fixes to
+actual research needs, report reproducible GDF issue to LSSM if desired.
+No code or private manual data committed.
+
 ## Reproduction procedure
 
 On the Mac, keep the existing working CMake configuration and build the
@@ -456,3 +533,6 @@ swift macos/check_packet_pdf.swift "$work/packet.pdf"
 
 - 2026-12-20: All nine conversion failure logs reviewed; seven format
   version rejections and two Cairo UTF-8 failures, source investigation pending.
+
+- 2026-12-20: Targeted fidelity audit on ten derivatives and nine references;
+  strong topic coverage, confirmed vector pie rendering and text/search caveats.
